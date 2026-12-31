@@ -1,0 +1,25 @@
+# The private source repository pushes a finished installer to the branch "incoming". This makes it a release.
+name: Release
+on:
+  push:
+    branches: [incoming]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          v=$(cat incoming/version)
+          [[ "$v" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Bad version"; exit 1; }
+          sha=$(sha256sum incoming/MTK300-Setup.exe | cut -d' ' -f1)
+          gh release create "v$v" incoming/MTK300-Setup.exe --target main --latest -t "v$v" -n "SHA-256: \`$sha\`"
+          git config user.name "github-actions[bot]" && git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch main
+          sed -i -E "s/^SHA-256 of v.*/SHA-256 of v$v: \`$sha\`/" README.md
+          git commit -qam "Update the download page for v$v" && git push origin main
+          git push origin --delete incoming
